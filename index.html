@@ -1,0 +1,926 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Min-Max Phase 2 log</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Min-Max">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b222a" media="(prefers-color-scheme: dark)">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #eef1f4; --surface: #ffffff; --sunk: #e3e8ed; --line: #cfd7df;
+  --ink: #15202b; --muted: #5b6875;
+  --plate: #1f4fb8; --plate-ink: #ffffff; --fail: #c8282e; --good: #1e7a4c;
+  --body: "Barlow", "Helvetica Neue", Arial, sans-serif;
+  --display: "Barlow Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #12171d; --surface: #1b222a; --sunk: #242d37; --line: #313c48;
+    --ink: #e6ebf0; --muted: #93a0ad;
+    --plate: #6e95f0; --plate-ink: #0d1420; --fail: #f0686c; --good: #4cc38a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #12171d; --surface: #1b222a; --sunk: #242d37; --line: #313c48;
+  --ink: #e6ebf0; --muted: #93a0ad;
+  --plate: #6e95f0; --plate-ink: #0d1420; --fail: #f0686c; --good: #4cc38a;
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: inherit; }
+html { height: 100%; scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 150px); }
+body { margin: 0; min-height: 100%; background: var(--bg); color: var(--ink); font: 16px/1.45 var(--body); -webkit-text-size-adjust: 100%; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--plate); outline-offset: 2px; }
+a { color: var(--plate); }
+
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); }
+.wrap { max-width: 720px; margin: 0 auto; padding: 0 16px; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; }
+h1 { font: 700 26px/1.1 var(--display); letter-spacing: .01em; margin: 0; }
+.ghost { background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; }
+.views { display: flex; gap: 4px; margin-top: 10px; }
+.views button { flex: 1; background: none; border: 0; border-bottom: 3px solid transparent; padding: 8px 0 7px; font: 600 18px var(--display); color: var(--muted); }
+.views button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--plate); }
+
+main { padding: 16px 0 48px; }
+.status { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); z-index: 20; max-width: calc(100% - 32px); background: var(--ink); color: var(--bg); padding: 10px 14px; border-radius: 8px; font-size: 14px; }
+.status:empty { display: none; }
+.status.error { background: var(--fail); color: #fff; }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+
+/* Week strip: one chip per program week, grouped into the two blocks. */
+.blocks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.block-label { font: 600 14px var(--display); color: var(--muted); margin-bottom: 4px; }
+.weeks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.week { height: 40px; border-radius: 20px; border: 2px solid var(--line); background: var(--surface); font: 700 17px var(--display); display: grid; place-items: center; padding: 0; position: relative; }
+.week.partial { border-color: var(--plate); }
+.week.done { background: var(--sunk); border-color: var(--sunk); color: var(--muted); }
+.week[aria-current="true"] { background: var(--plate); border-color: var(--plate); color: var(--plate-ink); }
+
+.days { display: flex; gap: 6px; margin: 16px 0 10px; overflow-x: auto; }
+.day { flex: 1 1 0; min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 4px; font: 600 18px var(--display); }
+.day[aria-current="true"] { border-color: var(--plate); box-shadow: inset 0 -3px 0 var(--plate); }
+.day .tick { color: var(--good); margin-left: 4px; }
+
+.dayhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 16px; }
+.dayhead h2 { font: 700 24px/1.1 var(--display); margin: 0; flex: 1 1 100%; }
+.dayhead label { display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
+.dayhead input[type="date"] { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; }
+.primary { background: var(--plate); color: var(--plate-ink); border: 0; border-radius: 8px; padding: 9px 14px; font-weight: 600; }
+.primary.is-done { background: var(--good); color: #fff; }
+.spacer { flex: 1; }
+
+/* Exercise cards */
+.superset { border-left: 4px solid var(--plate); padding-left: 10px; margin-bottom: 14px; }
+.superset > .ss-note { font-size: 14px; color: var(--muted); margin: 0 0 8px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+.superset .card { margin-bottom: 8px; }
+.card h3 { font: 700 21px/1.15 var(--display); margin: 0; }
+.card h3 .reps { font-weight: 500; color: var(--muted); margin-left: 6px; white-space: nowrap; }
+.card .tag { display: inline-block; font: 700 14px var(--display); background: var(--plate); color: var(--plate-ink); border-radius: 4px; padding: 0 6px; margin-right: 6px; vertical-align: 2px; }
+.swap { margin-top: 6px; max-width: 100%; background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: 4px 8px; font-size: 14px; }
+.facts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 10px 0 4px; font-size: 14px; color: var(--muted); }
+.facts b { color: var(--ink); font-weight: 600; }
+.tech { margin: 8px 0 0; font-size: 14px; }
+.tech summary { cursor: pointer; display: inline; font-weight: 600; color: var(--fail); }
+.tech p { margin: 4px 0 0; color: var(--muted); }
+
+.sets { display: grid; grid-template-columns: auto auto 1fr 1fr; gap: 8px 10px; align-items: center; margin-top: 12px; }
+.sets .head { font-size: 13px; color: var(--muted); }
+.setno { font: 700 17px var(--display); }
+.sets input { width: 100%; min-width: 0; background: var(--surface); border: 1.5px solid var(--muted); border-radius: 8px; padding: 9px 10px; font-size: 17px; font-variant-numeric: tabular-nums; }
+.sets input::placeholder { color: var(--muted); opacity: .55; }
+.sets input[aria-invalid="true"] { border-color: var(--fail); }
+
+/* Effort meter: the program's RIR target per set. Three bars = to failure. */
+.effort { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+.meter { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; }
+.meter i { width: 4px; border-radius: 1px; background: var(--line); }
+.meter i:nth-child(1) { height: 6px; } .meter i:nth-child(2) { height: 10px; } .meter i:nth-child(3) { height: 14px; }
+.meter i.on { background: var(--plate); }
+.effort.fail .meter i.on { background: var(--fail); }
+.effort.fail { color: var(--fail); font-weight: 600; }
+
+.last { margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); font-size: 14px; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.last .what { flex: 1 1 auto; }
+.up { color: var(--good); font-weight: 600; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--plate); font-weight: 600; font-size: 14px; }
+.notes { margin-top: 10px; font-size: 14px; }
+.notes summary { cursor: pointer; color: var(--muted); }
+.notes p { margin: 6px 0 0; max-width: 65ch; }
+
+.empty, .setup { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+.setup h2 { font: 700 24px var(--display); margin: 0 0 6px; }
+fieldset { border: 0; padding: 0; margin: 16px 0; }
+legend { font-weight: 600; margin-bottom: 6px; }
+.choice { display: flex; gap: 8px; flex-wrap: wrap; }
+.choice label { flex: 1 1 140px; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; gap: 8px; align-items: flex-start; background: var(--bg); }
+.choice label:has(input:checked) { border-color: var(--plate); box-shadow: inset 0 0 0 1px var(--plate); }
+.choice small { display: block; color: var(--muted); }
+
+/* Progress */
+.lift { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; }
+.lift > summary { list-style: none; cursor: pointer; padding: 12px 14px; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; }
+.lift > summary::-webkit-details-marker { display: none; }
+.lift h3 { font: 700 19px/1.15 var(--display); margin: 0; }
+.lift .best { font: 700 19px var(--display); font-variant-numeric: tabular-nums; text-align: right; }
+.spark { grid-column: 1 / -1; width: 100%; height: 36px; margin-top: 4px; }
+.spark polyline { fill: none; stroke: var(--plate); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.spark circle { fill: var(--plate); }
+.histwrap { overflow-x: auto; padding: 0 14px 12px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 8px 6px 0; border-top: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; }
+
+dialog { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); width: min(440px, calc(100% - 32px)); padding: 20px; }
+dialog::backdrop { background: rgba(10, 15, 20, .5); }
+dialog h2 { font: 700 24px var(--display); margin: 0; }
+.row { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
+
+@media (max-width: 420px) {
+  .blocks { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .primary, .week { transition: background-color .15s, border-color .15s; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="bar">
+      <h1>Min-Max Phase 2</h1>
+      <button class="ghost" id="settingsBtn" type="button" hidden>Settings</button>
+    </div>
+    <nav class="views" id="views" hidden>
+      <button type="button" data-view="log" aria-pressed="true">Log</button>
+      <button type="button" data-view="progress" aria-pressed="false">Progress</button>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="main"><p class="muted">Loading your log…</p></main>
+<div class="status" id="status" role="status" aria-live="polite"></div>
+<input type="file" id="restoreFile" accept=".json,application/json" hidden>
+
+<dialog id="settings">
+  <h2>Settings</h2>
+  <div id="settingsBody"></div>
+  <div class="row">
+    <button type="button" class="ghost" id="exportBtn" hidden>Export CSV</button>
+    <button type="button" class="primary" id="closeSettings">Done</button>
+  </div>
+</dialog>
+
+<script>
+// Domain model for logging the Min-Max Phase 2 program.
+//
+// Program  = a variant (4- or 5-day) -> days -> slots (one row of the PDF table).
+// Session  = one performed workout: (variant, week, day) plus what was lifted.
+// Lift     = a movement trained in a given rep target, e.g. "Pec Deck @ 10-12".
+//            Progress is tracked per lift, so a substitution or the 20-rep back-off
+//            set of the same machine never pollutes the main set's history.
+const Domain = (() => {
+  const WEEKS = 12;
+  const TECHNIQUE_FROM_WEEK = 8;
+  const KG_PER_LB = 0.45359237;
+
+  function weekInfo(week) {
+    const block = week <= 6 ? 1 : 2;
+    const label = week === 1 ? "Intro week" : week === 7 ? "Deload week" : null;
+    return { block, label };
+  }
+
+  function parseRepTarget(reps) {
+    const range = /^(\d+)\s*-\s*(\d+)/.exec(reps);
+    if (range) return { min: +range[1], max: +range[2] };
+    const fixed = /^(\d+)/.exec(reps);
+    if (fixed) return { min: +fixed[1], max: +fixed[1] };
+    throw new Error(`Unrecognised rep target: ${reps}`);
+  }
+
+  const techniqueFor = (slot, week) => (week >= TECHNIQUE_FROM_WEEK ? slot.technique : null);
+
+  const sessionId = (variant, week, dayName) => `s-${variant}-w${week}-${dayName.toLowerCase()}`;
+
+  const liftKey = (movement, reps) => `${movement}|${reps}`;
+
+  const isLoggedSet = (set) => set != null && (set.load != null || set.reps != null);
+
+  const loggedSets = (entry) => (entry?.sets ?? []).filter(isLoggedSet);
+
+  function entriesForLift(sessions, movement, reps) {
+    const out = [];
+    for (const session of sessions) {
+      if (!session.date) continue;
+      for (const [slotIndex, entry] of Object.entries(session.entries ?? {})) {
+        if (entry.movement !== movement || entry.reps !== reps) continue;
+        if (loggedSets(entry).length === 0) continue;
+        out.push({ session, slotIndex: +slotIndex, entry });
+      }
+    }
+    return out.sort((a, b) => compareSessions(a.session, b.session) || a.slotIndex - b.slotIndex);
+  }
+
+  function compareSessions(a, b) {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    return a.week - b.week;
+  }
+
+  // "Last time" means the most recent earlier workout with this lift logged. A workout
+  // not yet started has no date, so everything logged so far counts as earlier.
+  function previousPerformance(sessions, current, movement, reps) {
+    const earlier = entriesForLift(sessions, movement, reps).filter(
+      (e) => e.session.id !== current.id && (!current.date || compareSessions(e.session, current) < 0)
+    );
+    return earlier.length ? earlier[earlier.length - 1] : null;
+  }
+
+  // Program rule: once every working set reaches the top of the rep range, add load
+  // next session.
+  function shouldAddLoad(entry, slot) {
+    const { max } = parseRepTarget(slot.reps);
+    const sets = (entry?.sets ?? []).slice(0, slot.sets);
+    return sets.length === slot.sets && sets.every((s) => isLoggedSet(s) && s.reps != null && s.reps >= max);
+  }
+
+  function convertLoad(load, from, to) {
+    if (load == null || from === to) return load;
+    return from === "lb" ? load * KG_PER_LB : load / KG_PER_LB;
+  }
+
+  // Which movement to preselect for a slot: whatever was used for that slot the last
+  // time this day was trained, so a standing substitution sticks.
+  function defaultMovement(sessions, current, slotIndex, slot) {
+    const sameSlot = sessions
+      .filter((s) => s.id !== current.id && s.variant === current.variant && s.day === current.day && s.date)
+      .filter((s) => s.entries?.[slotIndex]?.movement)
+      .sort(compareSessions);
+    const last = sameSlot[sameSlot.length - 1];
+    return last ? last.entries[slotIndex].movement : slot.name;
+  }
+
+  // The first program workout, in order, not marked done.
+  function nextWorkout(days, variant, sessionsById) {
+    for (let week = 1; week <= WEEKS; week++) {
+      for (let dayIndex = 0; dayIndex < days.length; dayIndex++) {
+        if (!sessionsById[sessionId(variant, week, days[dayIndex].name)]?.done) return { week, dayIndex };
+      }
+    }
+    return null;
+  }
+
+  function csvCell(value) {
+    const s = value == null ? "" : String(value);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  }
+
+  function sessionsToCsv(sessions) {
+    const rows = [["date", "variant", "week", "day", "exercise", "rep_target", "set", "load", "unit", "reps", "done"]];
+    for (const s of [...sessions].filter((s) => s.date).sort(compareSessions)) {
+      const entries = Object.entries(s.entries ?? {}).sort((a, b) => a[0] - b[0]);
+      for (const [, entry] of entries) {
+        (entry.sets ?? []).forEach((set, i) => {
+          if (!isLoggedSet(set)) return;
+          rows.push([s.date, `${s.variant}-day`, s.week, s.day, entry.movement, entry.reps, i + 1, set.load, s.unit, set.reps, s.done ? "yes" : "no"]);
+        });
+      }
+    }
+    return rows.map((r) => r.map(csvCell).join(",")).join("\n") + "\n";
+  }
+
+  // Backups: the whole log as one JSON file, for a device-only install.
+  const BACKUP_FORMAT = "minmax-phase2-log";
+
+  function makeBackup(settings, sessions, exportedAt) {
+    return { format: BACKUP_FORMAT, version: 1, exportedAt, settings, sessions };
+  }
+
+  function parseBackup(text) {
+    let data;
+    try { data = JSON.parse(text); } catch { throw new Error("This file isn’t valid JSON."); }
+    if (data?.format !== BACKUP_FORMAT || data.version !== 1) throw new Error("This file isn’t a Min-Max Phase 2 log backup.");
+    const { settings, sessions } = data;
+    if (!settings || !["4", "5"].includes(settings.variant) || !["kg", "lb"].includes(settings.unit))
+      throw new Error("The backup’s settings are missing or invalid.");
+    if (!Array.isArray(sessions)) throw new Error("The backup has no workouts list.");
+    const byId = {};
+    for (const s of sessions) {
+      const valid = s && ["4", "5"].includes(s.variant) && Number.isInteger(s.week) && s.week >= 1 && s.week <= WEEKS
+        && typeof s.day === "string" && s.id === sessionId(s.variant, s.week, s.day)
+        && ["kg", "lb"].includes(s.unit) && s.entries && typeof s.entries === "object";
+      if (!valid) throw new Error(`The backup has a damaged workout (${s?.id ?? "no id"}).`);
+      byId[s.id] = s;
+    }
+    return { settings, sessions: byId };
+  }
+
+  return {
+    WEEKS, makeBackup, parseBackup, TECHNIQUE_FROM_WEEK, weekInfo, parseRepTarget, techniqueFor, sessionId, liftKey,
+    isLoggedSet, loggedSets, entriesForLift, compareSessions, previousPerformance,
+    shouldAddLoad, convertLoad, defaultMovement, nextWorkout, sessionsToCsv,
+  };
+})();
+
+if (typeof module !== "undefined") module.exports = Domain;
+
+</script>
+<script>
+const PROGRAM = {"4":[{"name":"Upper","slots":[{"name":"Machine Chest Press","superset":null,"warmup":"2-3","sets":2,"reps":"4-6","rest":"2-3 min","subs":["Smith Machine Bench Press","DB Bench Press"],"notes":"1 second pause at the bottom of each rep while maintaining tension on the pecs.","demo":"https://youtu.be/qTSTOVVr8rU","technique":null,"rir":[[1,2],[0,0],[0,0],[0,0],[0,0],[0,0],[1,2],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"Machine Chest Press","superset":null,"warmup":"0","sets":1,"reps":"20","rest":"2-3 min","subs":["Smith Machine Bench Press","DB Bench Press"],"notes":"1 second pause at the bottom of each rep while maintaining tension on the pecs.","demo":"https://youtu.be/qTSTOVVr8rU","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"Machine Lat Pullover","superset":null,"warmup":"1-2","sets":1,"reps":"8-10","rest":"1-2 min","subs":["DB Lat Pullover","Cable Lat Pullover"],"notes":"Smooth, controlled reps. Feel a deep stretch in your lats at the top of each rep.","demo":"https://youtu.be/1MnsJ30Asic","technique":null,"rir":[[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]]},{"name":"Machine Lat Pullover","superset":null,"warmup":"0","sets":1,"reps":"20","rest":"1-2 min","subs":["DB Lat Pullover","Cable Lat Pullover"],"notes":"Smooth, controlled reps. Feel a deep stretch in your lats at the top of each rep.","demo":"https://youtu.be/1MnsJ30Asic","technique":null,"rir":[[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]]},{"name":"Pec Deck","superset":null,"warmup":"0-1","sets":2,"reps":"10-12","rest":"1-2 min","subs":["DB Flye","Cable Flye"],"notes":"Pause for 1 second at the bottom of each rep while maintaining tension on the pecs","demo":"https://youtu.be/xei-JEpfAS4","technique":"Myo-reps","rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"Chest-Supported T-Bar Row","superset":null,"warmup":"1-2","sets":2,"reps":"6-8","rest":"2-3 min","subs":["Chest-Supported Machine Row","Chest-Supported DB Row"],"notes":"Flare elbows out at roughly 45° and squeeze your shoulder blades together hard at the top of each rep.","demo":"https://youtu.be/-FAxUZoPDc4","technique":"Myo-reps","rir":[[1,2],[0,0],[0,0],[0,0],[0,0],[0,0],[1,2],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"Incline DB Y-Raise","superset":null,"warmup":"0-1","sets":3,"reps":"10-12","rest":"1-2 min","subs":["Cable Y-Raise","Machine Lateral Raise"],"notes":"Use a 30° incline bench (back against the bench) and lift the weight up and out in a Y shape.","demo":"https://youtu.be/xaOQJjzNrd8","technique":null,"rir":[[0,1,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,1,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0]]},{"name":"EZ-Bar Cheat Curl","superset":"S1","warmup":"1","sets":2,"reps":"4-6","rest":null,"subs":["DB Cheat Curl","DB Curl"],"notes":"Use some momentum to get the weight up, but be sure to control the weight on the way down!","demo":"https://youtu.be/E2fIvANy9BQ","technique":null,"rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"EZ-Bar Skull Crusher","superset":"S1","warmup":"1","sets":2,"reps":"6-8","rest":"30-60 sec","subs":["DB Skull Crusher","Overhead Cable Triceps Extension"],"notes":"Feel a deep stretch on the triceps throughout the entire negative. Pause for 1 second in the stretch part of each rep.","demo":"https://youtu.be/1n6xrEI5g0Q","technique":null,"rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]}]},{"name":"Lower","slots":[{"name":"Seated Leg Curl","superset":null,"warmup":"1-2","sets":3,"reps":"6-8","rest":"1-2 min","subs":["Lying Leg Curl","Nordic Ham Curl"],"notes":"Lean forward over the machine to get a maximum stretch in your hamstrings.","demo":"https://youtu.be/oWJBLChYZOQ","technique":"Two Drop Sets (~25% per)","rir":[[0,1,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,1,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0]]},{"name":"Hack Squat","superset":null,"warmup":"2-3","sets":2,"reps":"4-6","rest":"2-4 min","subs":["Smith Machine Squat","Leg Press"],"notes":"Use a controlled negative (don't free fall) and then explode on the positive.","demo":"https://youtu.be/o3ngCzuhkzw","technique":null,"rir":[[2,3],[1,2],[1,2],[1,2],[0,2],[0,2],[2,3],[1,2],[1,2],[1,2],[0,2],[0,2]]},{"name":"Leg Extension","superset":null,"warmup":"0-1","sets":2,"reps":"6-8","rest":"1-2 min","subs":["Reverse Nordic","Sissy Squat"],"notes":"Set the seat back as far as it will go while still feeling comfortable. Grab the handles as hard as you can to pull your butt down into the seat (using straps can help here).","demo":"https://youtu.be/G0_M9LBCT0o","technique":null,"rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"Leg Extension","superset":null,"warmup":"0","sets":1,"reps":"20","rest":"1-2 min","subs":["Reverse Nordic","Sissy Squat"],"notes":"Set the seat back as far as it will go while still feeling comfortable. Grab the handles as hard as you can to pull your butt down into the seat (using straps can help here).","demo":"https://youtu.be/G0_M9LBCT0o","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"DB Walking Lunge","superset":null,"warmup":"0-1","sets":1,"reps":"10 per leg","rest":"1-2 min","subs":["Smith Machine Split Squat","DB Reverse Lunge"],"notes":"Take medium strides. Minimize contribution from the back leg","demo":"https://youtu.be/ZMlzo76Ldz0","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"Standing Calf Raise","superset":null,"warmup":"0-1","sets":3,"reps":"10-12","rest":"1-2 min","subs":["Donkey Calf Raise","Leg Press Calf Press"],"notes":"1-2 second pause at the bottom of each rep. Instead of just going up onto your toes, think about rolling your ankle back and forth on the balls of your feet.","demo":"https://youtu.be/WMkCGNwo5ts","technique":"Weighted Static Hold (30 sec)","rir":[[0,1,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,1,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0]]},{"name":"Glute Kickback","superset":null,"warmup":"0-1","sets":1,"reps":"30","rest":"1-2 min","subs":["45° Hyperextension","Cable Pull-Through"],"notes":"Perform Glute Kickbacks if you want to focus on your glutes. Perform 45° Hyperextension if you want to focus more on your lower back and hamstrings.","demo":"https://youtu.be/JLS9Cvw_CHY","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]}]},{"name":"Push","slots":[{"name":"Machine Shoulder Press","superset":null,"warmup":"2-3","sets":2,"reps":"4-6","rest":"2-3 min","subs":["Seated DB Shoulder Press","Seated Smith Machine Shoulder Press"],"notes":"Ensure that your elbows break at least 90°. Mind-muscle connection with your delts. Smooth, controlled reps.","demo":"https://youtu.be/0oycV4D84F0","technique":"Two Drop Sets (~25% per)","rir":[[1,2],[0,1],[0,1],[0,1],[0,1],[0,1],[1,2],[0,1],[0,1],[0,1],[0,1],[0,1]]},{"name":"DB Bench Press","superset":null,"warmup":"2-3","sets":1,"reps":"10","rest":"2-3 min","subs":["Smith Machine Bench Press","Machine Chest Press"],"notes":"1 second pause at the bottom of each rep while maintaining tension on the pecs.","demo":"https://youtu.be/qmyToaabqdQ","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"DB Bench Press","superset":null,"warmup":"0","sets":1,"reps":"20","rest":"2-3 min","subs":["Smith Machine Bench Press","Machine Chest Press"],"notes":"1 second pause at the bottom of each rep while maintaining tension on the pecs.","demo":"https://youtu.be/qmyToaabqdQ","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"Single-Leg Leg Extension","superset":null,"warmup":"0-1","sets":1,"reps":"20","rest":"1-2 min","subs":["Reverse Nordic","Sissy Squat"],"notes":"Set the seat back as far as it will go while still feeling comfortable. Grab the handles as hard as you can to pull your butt down into the seat (using straps can help here).","demo":"https://youtu.be/tfOc1-AV9lg","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"Machine Lateral Raise","superset":null,"warmup":"0-1","sets":1,"reps":"10","rest":"1-2 min","subs":["High-Cable Lateral Raise","DB Lateral Raise"],"notes":"Resist the negative on every rep and avoid pausing at the bottom","demo":"https://youtu.be/nc6pAci8Tpg","technique":null,"rir":[[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]]},{"name":"Machine Lateral Raise","superset":null,"warmup":"0","sets":1,"reps":"20","rest":"1-2 min","subs":["High-Cable Lateral Raise","DB Lateral Raise"],"notes":"Resist the negative on every rep and avoid pausing at the bottom","demo":"https://youtu.be/nc6pAci8Tpg","technique":null,"rir":[[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]]},{"name":"Cable Flye","superset":null,"warmup":"0-1","sets":2,"reps":"10-12","rest":"1-2 min","subs":["Pec Deck","DB Flye"],"notes":"Focus on feeling a deep stretch in your pecs at the bottom of each rep.","demo":"https://youtu.be/FzWZ0eKMgoM","technique":"Two Drop Sets (~25% per)","rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"Triceps Pressdown","superset":null,"warmup":"0-1","sets":2,"reps":"4-6","rest":"1-2 min","subs":["Cable Triceps Kickback","DB Triceps Kickback"],"notes":"You can use a rope or bar attachment for these, whichever you find more comfortable.","demo":"https://youtu.be/B5S2mbg0g5c","technique":"Myo-reps","rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]}]},{"name":"Pull","slots":[{"name":"Pull-Up (Wide Grip)","superset":null,"warmup":"1-2","sets":3,"reps":"4-6","rest":"2-3 min","subs":["Lat Pulldown (Wide Grip)","1-Arm Cable Pulldown"],"notes":"Slow 2-3 second negative. Feel your lats pulling apart on the way down.","demo":"https://youtu.be/oB27u_w3pX4","technique":null,"rir":[[1,2,2],[0,1,1],[0,1,1],[0,1,1],[0,1,1],[0,1,1],[1,2,2],[0,1,1],[0,1,1],[0,1,1],[0,1,1],[0,1,1]]},{"name":"Stiff-Leg Deadlift","superset":null,"warmup":"2-3","sets":2,"reps":"6-8","rest":"2-3 min","subs":["DB RDL","Barbell RDL"],"notes":"Keep your back flat and allow just a slight bend in your hamstrings.","demo":"https://www.youtube.com/watch?v=OXsW3TJvn6g","technique":null,"rir":[[2,3],[1,2],[1,2],[1,2],[1,2],[1,2],[2,3],[1,2],[1,2],[1,2],[1,2],[1,2]]},{"name":"Close-Grip Lat Pulldown","superset":null,"warmup":"1-2","sets":1,"reps":"10","rest":"2-3 min","subs":["Close-Grip Pull-Up","Close-Grip Seated Cable Row"],"notes":"Lean back by ~15° and drive your elbows down as you squeeze your shoulder blades together. This should feel like a mix of lats and mid-traps.","demo":"https://youtu.be/7l859qd4E48","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"Close-Grip Lat Pulldown","superset":null,"warmup":"0","sets":1,"reps":"20","rest":"2-3 min","subs":["Close-Grip Pull-Up","Close-Grip Seated Cable Row"],"notes":"Lean back by ~15° and drive your elbows down as you squeeze your shoulder blades together. This should feel like a mix of lats and mid-traps.","demo":"https://youtu.be/7l859qd4E48","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"Chest-Supported Machine Row","superset":null,"warmup":"1-2","sets":2,"reps":"4-6","rest":"2-3 min","subs":["Smith Machine Row","DB Row"],"notes":"Flare elbows out at roughly 45° and squeeze your shoulder blades together hard at the top of each rep.","demo":"https://youtu.be/QZ7VZpjNTG8","technique":"Myo-reps","rir":[[1,1],[0,0],[0,0],[0,0],[0,0],[0,0],[1,1],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"1-Arm Reverse Pec Deck","superset":null,"warmup":"0-1","sets":1,"reps":"20","rest":"1-2 min","subs":["Lying Reverse DB Flye","Reverse Cable Crossover"],"notes":"Sweep the weight out to create the largest semi-circle possible with your arm.","demo":"https://youtu.be/WkI6IHmYORY","technique":null,"rir":[[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]]},{"name":"1-Arm Reverse Pec Deck","superset":null,"warmup":"0","sets":1,"reps":"10","rest":"1-2 min","subs":["Lying Reverse DB Flye","Reverse Cable Crossover"],"notes":"Sweep the weight out to create the largest semi-circle possible with your arm.","demo":"https://youtu.be/WkI6IHmYORY","technique":null,"rir":[[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]]},{"name":"Preacher Hammer Curl","superset":null,"warmup":"0-1","sets":2,"reps":"6-8","rest":"1-2 min","subs":["DB Preacher Curl","DB Hammer Curl"],"notes":"Smooth, controlled reps.","demo":"https://youtu.be/sInGFVj-bJA","technique":"Myo-reps","rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"Cable Crunch","superset":null,"warmup":"0-1","sets":2,"reps":"6-8","rest":"1-2 min","subs":["Weighted Crunch","Machine Crunch"],"notes":"Round your lower back as you crunch. Maintain a mind-muscle connection with your 6-pack.","demo":"https://youtu.be/LvJM9V3D_CQ","technique":"Two Drop Sets (~25% per)","rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]}]}],"5":[{"name":"Upper","slots":[{"name":"Machine Chest Press","superset":null,"warmup":"2-3","sets":2,"reps":"4-6","rest":"2-3 min","subs":["Smith Machine Bench Press","DB Bench Press"],"notes":"1 second pause at the bottom of each rep while maintaining tension on the pecs.","demo":"https://youtu.be/qTSTOVVr8rU","technique":null,"rir":[[1,2],[0,0],[0,0],[0,0],[0,0],[0,0],[1,2],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"Machine Chest Press","superset":null,"warmup":"0","sets":1,"reps":"20","rest":"2-3 min","subs":["Smith Machine Bench Press","DB Bench Press"],"notes":"1 second pause at the bottom of each rep while maintaining tension on the pecs.","demo":"https://youtu.be/qTSTOVVr8rU","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"Machine Lat Pullover","superset":null,"warmup":"1-2","sets":1,"reps":"8-10","rest":"1-2 min","subs":["DB Lat Pullover","Cable Lat Pullover"],"notes":"Smooth, controlled reps. Feel a deep stretch in your lats at the top of each rep.","demo":"https://youtu.be/1MnsJ30Asic","technique":null,"rir":[[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]]},{"name":"Machine Lat Pullover","superset":null,"warmup":"0","sets":1,"reps":"20","rest":"1-2 min","subs":["DB Lat Pullover","Cable Lat Pullover"],"notes":"Smooth, controlled reps. Feel a deep stretch in your lats at the top of each rep.","demo":"https://youtu.be/1MnsJ30Asic","technique":null,"rir":[[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]]},{"name":"Pec Deck","superset":null,"warmup":"0-1","sets":2,"reps":"10-12","rest":"1-2 min","subs":["DB Flye","Cable Flye"],"notes":"Pause for 1 second at the bottom of each rep while maintaining tension on the pecs","demo":"https://youtu.be/xei-JEpfAS4","technique":"Myo-reps","rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"Chest-Supported T-Bar Row","superset":null,"warmup":"1-2","sets":2,"reps":"6-8","rest":"2-3 min","subs":["Chest-Supported Machine Row","Chest-Supported DB Row"],"notes":"Flare elbows out at roughly 45° and squeeze your shoulder blades together hard at the top of each rep.","demo":"https://youtu.be/-FAxUZoPDc4","technique":"Myo-reps","rir":[[1,2],[0,0],[0,0],[0,0],[0,0],[0,0],[1,2],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"Incline DB Y-Raise","superset":null,"warmup":"0-1","sets":3,"reps":"10-12","rest":"1-2 min","subs":["Cable Y-Raise","Machine Lateral Raise"],"notes":"Use a 30° incline bench (back against the bench) and lift the weight up and out in a Y shape.","demo":"https://youtu.be/xaOQJjzNrd8","technique":null,"rir":[[0,1,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,1,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0]]}]},{"name":"Lower","slots":[{"name":"Seated Leg Curl","superset":null,"warmup":"1-2","sets":3,"reps":"6-8","rest":"1-2 min","subs":["Lying Leg Curl","Nordic Ham Curl"],"notes":"Lean forward over the machine to get a maximum stretch in your hamstrings.","demo":"https://youtu.be/oWJBLChYZOQ","technique":"Two Drop Sets (~25% per)","rir":[[0,1,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,1,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0]]},{"name":"Hack Squat","superset":null,"warmup":"2-3","sets":2,"reps":"4-6","rest":"2-4 min","subs":["Smith Machine Squat","Leg Press"],"notes":"Use a controlled negative (don't free fall) and then explode on the positive.","demo":"https://youtu.be/o3ngCzuhkzw","technique":null,"rir":[[2,3],[1,2],[1,2],[1,2],[0,2],[0,2],[2,3],[1,2],[1,2],[1,2],[0,2],[0,2]]},{"name":"Leg Extension","superset":null,"warmup":"0-1","sets":2,"reps":"6-8","rest":"1-2 min","subs":["Reverse Nordic","Sissy Squat"],"notes":"Set the seat back as far as it will go while still feeling comfortable. Grab the handles as hard as you can to pull your butt down into the seat (using straps can help here).","demo":"https://youtu.be/G0_M9LBCT0o","technique":null,"rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"Leg Extension","superset":null,"warmup":"0","sets":1,"reps":"20","rest":"1-2 min","subs":["Reverse Nordic","Sissy Squat"],"notes":"Set the seat back as far as it will go while still feeling comfortable. Grab the handles as hard as you can to pull your butt down into the seat (using straps can help here).","demo":"https://youtu.be/G0_M9LBCT0o","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"DB Walking Lunge","superset":null,"warmup":"0-1","sets":1,"reps":"10 per leg","rest":"1-2 min","subs":["Smith Machine Split Squat","DB Reverse Lunge"],"notes":"Take medium strides. Minimize contribution from the back leg","demo":"https://youtu.be/ZMlzo76Ldz0","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"Standing Calf Raise","superset":null,"warmup":"0-1","sets":3,"reps":"10-12","rest":"1-2 min","subs":["Donkey Calf Raise","Leg Press Calf Press"],"notes":"1-2 second pause at the bottom of each rep. Instead of just going up onto your toes, think about rolling your ankle back and forth on the balls of your feet.","demo":"https://youtu.be/WMkCGNwo5ts","technique":"Weighted Static Hold (30 sec)","rir":[[0,1,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,1,1],[0,0,0],[0,0,0],[0,0,0],[0,0,0],[0,0,0]]},{"name":"Glute Kickback","superset":null,"warmup":"0-1","sets":1,"reps":"30","rest":"1-2 min","subs":["45° Hyperextension","Cable Pull-Through"],"notes":"Perform Glute Kickbacks if you want to focus on your glutes. Perform 45° Hyperextension if you want to focus more on your lower back and hamstrings.","demo":"https://youtu.be/JLS9Cvw_CHY","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]}]},{"name":"Push","slots":[{"name":"Machine Shoulder Press","superset":null,"warmup":"2-3","sets":2,"reps":"4-6","rest":"2-3 min","subs":["Seated DB Shoulder Press","Seated Smith Machine Shoulder Press"],"notes":"Ensure that your elbows break at least 90°. Mind-muscle connection with your delts. Smooth, controlled reps.","demo":"https://youtu.be/0oycV4D84F0","technique":"Two Drop Sets (~25% per)","rir":[[1,2],[0,1],[0,1],[0,1],[0,1],[0,1],[1,2],[0,1],[0,1],[0,1],[0,1],[0,1]]},{"name":"DB Bench Press","superset":null,"warmup":"2-3","sets":1,"reps":"10","rest":"2-3 min","subs":["Smith Machine Bench Press","Machine Chest Press"],"notes":"1 second pause at the bottom of each rep while maintaining tension on the pecs.","demo":"https://youtu.be/qmyToaabqdQ","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"DB Bench Press","superset":null,"warmup":"0","sets":1,"reps":"20","rest":"2-3 min","subs":["Smith Machine Bench Press","Machine Chest Press"],"notes":"1 second pause at the bottom of each rep while maintaining tension on the pecs.","demo":"https://youtu.be/qmyToaabqdQ","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"Single-Leg Leg Extension","superset":null,"warmup":"0-1","sets":1,"reps":"20","rest":"1-2 min","subs":["Reverse Nordic","Sissy Squat"],"notes":"Set the seat back as far as it will go while still feeling comfortable. Grab the handles as hard as you can to pull your butt down into the seat (using straps can help here).","demo":"https://youtu.be/tfOc1-AV9lg","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"Machine Lateral Raise","superset":null,"warmup":"0-1","sets":1,"reps":"10","rest":"1-2 min","subs":["High-Cable Lateral Raise","DB Lateral Raise"],"notes":"Resist the negative on every rep and avoid pausing at the bottom","demo":"https://youtu.be/nc6pAci8Tpg","technique":null,"rir":[[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]]},{"name":"Machine Lateral Raise","superset":null,"warmup":"0","sets":1,"reps":"20","rest":"1-2 min","subs":["High-Cable Lateral Raise","DB Lateral Raise"],"notes":"Resist the negative on every rep and avoid pausing at the bottom","demo":"https://youtu.be/nc6pAci8Tpg","technique":null,"rir":[[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]]},{"name":"Cable Flye","superset":null,"warmup":"0-1","sets":2,"reps":"10-12","rest":"1-2 min","subs":["Pec Deck","DB Flye"],"notes":"Focus on feeling a deep stretch in your pecs at the bottom of each rep.","demo":"https://youtu.be/FzWZ0eKMgoM","technique":"Two Drop Sets (~25% per)","rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]}]},{"name":"Pull","slots":[{"name":"Pull-Up (Wide Grip)","superset":null,"warmup":"1-2","sets":3,"reps":"4-6","rest":"2-3 min","subs":["Lat Pulldown (Wide Grip)","1-Arm Cable Pulldown"],"notes":"Slow 2-3 second negative. Feel your lats pulling apart on the way down.","demo":"https://youtu.be/oB27u_w3pX4","technique":null,"rir":[[1,2,2],[0,1,1],[0,1,1],[0,1,1],[0,1,1],[0,1,1],[1,2,2],[0,1,1],[0,1,1],[0,1,1],[0,1,1],[0,1,1]]},{"name":"Stiff-Leg Deadlift","superset":null,"warmup":"2-3","sets":2,"reps":"6-8","rest":"2-3 min","subs":["DB RDL","Barbell RDL"],"notes":"Keep your back flat and allow just a slight bend in your hamstrings.","demo":"https://www.youtube.com/watch?v=OXsW3TJvn6g","technique":null,"rir":[[2,3],[1,2],[1,2],[1,2],[1,2],[1,2],[2,3],[1,2],[1,2],[1,2],[1,2],[1,2]]},{"name":"Close-Grip Lat Pulldown","superset":null,"warmup":"1-2","sets":1,"reps":"10","rest":"2-3 min","subs":["Close-Grip Pull-Up","Close-Grip Seated Cable Row"],"notes":"Lean back by ~15° and drive your elbows down as you squeeze your shoulder blades together. This should feel like a mix of lats and mid-traps.","demo":"https://youtu.be/7l859qd4E48","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"Close-Grip Lat Pulldown","superset":null,"warmup":"0","sets":1,"reps":"20","rest":"2-3 min","subs":["Close-Grip Pull-Up","Close-Grip Seated Cable Row"],"notes":"Lean back by ~15° and drive your elbows down as you squeeze your shoulder blades together. This should feel like a mix of lats and mid-traps.","demo":"https://youtu.be/7l859qd4E48","technique":null,"rir":[[1],[0],[0],[0],[0],[0],[1],[0],[0],[0],[0],[0]]},{"name":"Chest-Supported Machine Row","superset":null,"warmup":"1-2","sets":2,"reps":"4-6","rest":"2-3 min","subs":["Smith Machine Row","DB Row"],"notes":"Flare elbows out at roughly 45° and squeeze your shoulder blades together hard at the top of each rep.","demo":"https://youtu.be/QZ7VZpjNTG8","technique":"Myo-reps","rir":[[1,1],[0,0],[0,0],[0,0],[0,0],[0,0],[1,1],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"1-Arm Reverse Pec Deck","superset":null,"warmup":"0-1","sets":1,"reps":"20","rest":"1-2 min","subs":["Lying Reverse DB Flye","Reverse Cable Crossover"],"notes":"Sweep the weight out to create the largest semi-circle possible with your arm.","demo":"https://youtu.be/WkI6IHmYORY","technique":null,"rir":[[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]]},{"name":"1-Arm Reverse Pec Deck","superset":null,"warmup":"0","sets":1,"reps":"10","rest":"1-2 min","subs":["Lying Reverse DB Flye","Reverse Cable Crossover"],"notes":"Sweep the weight out to create the largest semi-circle possible with your arm.","demo":"https://youtu.be/WkI6IHmYORY","technique":null,"rir":[[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]]},{"name":"Cable Crunch","superset":null,"warmup":"0-1","sets":2,"reps":"6-8","rest":"1-2 min","subs":["Weighted Crunch","Machine Crunch"],"notes":"Round your lower back as you crunch. Maintain a mind-muscle connection with your 6-pack.","demo":"https://youtu.be/LvJM9V3D_CQ","technique":"Two Drop Sets (~25% per)","rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]}]},{"name":"Arms","slots":[{"name":"EZ-Bar Cheat Curl","superset":"S1","warmup":"1","sets":2,"reps":"4-6","rest":null,"subs":["DB Cheat Curl","DB Curl"],"notes":"Use some momentum to get the weight up, but be sure to control the weight on the way down!","demo":"https://youtu.be/E2fIvANy9BQ","technique":null,"rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"EZ-Bar Skull Crusher","superset":"S1","warmup":"1","sets":2,"reps":"6-8","rest":"30-60 sec","subs":["DB Skull Crusher","Overhead Cable Triceps Extension"],"notes":"Feel a deep stretch on the triceps throughout the entire negative. Pause for 1 second in the stretch part of each rep.","demo":"https://youtu.be/1n6xrEI5g0Q","technique":null,"rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"Preacher Hammer Curl","superset":"S2","warmup":"0-1","sets":2,"reps":"6-8","rest":null,"subs":["DB Preacher Curl","DB Hammer Curl"],"notes":"Smooth, controlled reps.","demo":"https://youtu.be/sInGFVj-bJA","technique":"Myo-reps","rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"Triceps Pressdown","superset":"S2","warmup":"0-1","sets":2,"reps":"4-6","rest":"30-60 sec","subs":["Cable Triceps Kickback","DB Triceps Kickback"],"notes":"You can use a rope or bar attachment for these, whichever you find more comfortable.","demo":"https://youtu.be/B5S2mbg0g5c","technique":"Myo-reps","rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"DB Wrist Curl","superset":"S3","warmup":"0-1","sets":2,"reps":"10-12","rest":null,"subs":["Cable Wrist Curl","-"],"notes":"Smooth, controlled reps.","demo":"https://youtu.be/HJx1sIZKDqk","technique":null,"rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"DB Wrist Extension","superset":"S3","warmup":"0-1","sets":2,"reps":"10-12","rest":"30-60 sec","subs":["Cable Wrist Extension","-"],"notes":"Smooth, controlled reps.","demo":"https://youtu.be/uCAoI5FnLhs","technique":null,"rir":[[0,1],[0,0],[0,0],[0,0],[0,0],[0,0],[0,1],[0,0],[0,0],[0,0],[0,0],[0,0]]},{"name":"Single-Arm Machine Lateral Raise","superset":null,"warmup":"0-1","sets":1,"reps":"20","rest":"1-2 min","subs":["High-Cable Lateral Raise","DB Lateral Raise"],"notes":"Resist the negative on every rep and avoid pausing at the bottom","demo":"https://youtu.be/XlZYMCAcf64","technique":null,"rir":[[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]]},{"name":"Single-Arm Machine Lateral Raise","superset":null,"warmup":"0","sets":1,"reps":"10","rest":"1-2 min","subs":["High-Cable Lateral Raise","DB Lateral Raise"],"notes":"Resist the negative on every rep and avoid pausing at the bottom","demo":"https://youtu.be/XlZYMCAcf64","technique":null,"rir":[[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0],[0]]}]}]};
+const D = Domain;
+
+const TECHNIQUES = {
+  "Myo-reps": "After the last set fails, rest about 5 seconds and go for 2 more reps. Repeat until you can’t complete 2 full reps (usually 1–3 rounds).",
+  "Two Drop Sets (~25% per)": "After the last set fails, take about 25% off and go to failure again. Do that twice, back to back.",
+  "Weighted Static Hold (30 sec)": "After the last set fails, hold the bottom stretch under full calf tension for 30 seconds.",
+};
+
+const state = {
+  settings: null,   // { variant: "4" | "5", unit: "kg" | "lb" }
+  sessions: {},     // id -> session document
+  view: "log",
+  week: 1,
+  dayIndex: 0,
+  loaded: false,
+};
+let backend = null;
+let pendingRender = false;
+
+/* ---------- small DOM helpers ---------- */
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "value") el.value = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) {
+    if (c == null || c === false) continue;
+    el.append(c.nodeType ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+const dash = (s) => String(s).replace(/(\d)-(\d)/g, "$1–$2");
+const fmtNum = (n) => (n == null ? "" : String(Math.round(n * 100) / 100));
+function todayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function fmtDate(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+function setStatus(text, isError = false, ms = 0) {
+  const el = document.getElementById("status");
+  el.textContent = text;
+  el.classList.toggle("error", isError);
+  if (ms) setTimeout(() => { if (el.textContent === text) el.textContent = ""; }, ms);
+}
+const isEditing = () => document.activeElement?.matches?.("main input, main select");
+
+/* ---------- storage: the db capability, or this browser as a fallback ---------- */
+function dbBackend(db, uid) {
+  const col = db.collection("data/users/" + uid);
+  return {
+    kind: "db",
+    subscribe: (onDocs, onError) =>
+      col.onSnapshot((snap) => {
+        const docs = {};
+        for (const d of snap.docs) docs[d.id] = d.data();
+        onDocs(docs, !snap.metadata.fromCache);
+      }, onError),
+    save: (id, data) => col.doc(id).set(data),
+  };
+}
+function localBackend() {
+  const KEY = "minmax2-log";
+  let docs = {};
+  try { docs = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch { docs = {}; }
+  return {
+    kind: "local",
+    subscribe: (onDocs) => { onDocs(docs, true); return () => {}; },
+    save: async (id, data) => {
+      docs[id] = data;
+      try { localStorage.setItem(KEY, JSON.stringify(docs)); }
+      catch { throw { code: "local", message: "This browser refused to store the data." }; }
+    },
+    replaceAll: (next) => {
+      localStorage.setItem(KEY, JSON.stringify(next));
+      docs = next;
+    },
+  };
+}
+async function pickBackend() {
+  if (window.claude?.use) {
+    const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+    const uid = user ? await user.id() : null;
+    if (db && uid) return dbBackend(db, uid);
+  }
+  navigator.storage?.persist?.().catch(() => {});
+  return localBackend();
+}
+
+/* One write at a time per document; a burst of typing becomes one write. */
+const saver = { timers: new Map(), inflight: new Set(), again: new Set() };
+const isDirty = (id) => saver.timers.has(id) || saver.inflight.has(id);
+const docFor = (id) => (id === "settings" ? state.settings : state.sessions[id]);
+function queueSave(id, delay = 600) {
+  clearTimeout(saver.timers.get(id));
+  saver.timers.set(id, setTimeout(() => { saver.timers.delete(id); flush(id); }, delay));
+}
+async function flush(id, retried = false) {
+  if (saver.inflight.has(id)) { saver.again.add(id); return; }
+  saver.inflight.add(id);
+  try {
+    await backend.save(id, JSON.parse(JSON.stringify(docFor(id))));
+  } catch (e) {
+    if (e?.code === "unavailable" && !retried) {
+      saver.inflight.delete(id);
+      await new Promise((r) => setTimeout(r, 800 + Math.random() * 1200));
+      return flush(id, true);
+    }
+    setStatus(saveErrorText(e), true);
+  } finally {
+    saver.inflight.delete(id);
+    if (saver.again.delete(id)) flush(id);
+  }
+}
+function saveErrorText(e) {
+  if (e?.code === "quota_exceeded") return "Couldn’t save: storage for this log is full. Export a CSV backup.";
+  if (e?.code === "revoked") return "Saving stopped because access to this page changed. Reload to continue.";
+  return "Couldn’t save the last change. It’s still on screen; edit any field to try again.";
+}
+function flushAll() {
+  for (const [id, t] of saver.timers) { clearTimeout(t); saver.timers.delete(id); flush(id); }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushAll(); });
+
+function onDocs(docs, confirmed) {
+  let changed = false;
+  if (!isDirty("settings") && JSON.stringify(docs.settings ?? null) !== JSON.stringify(state.settings)) {
+    state.settings = docs.settings ?? null;
+    changed = true;
+  }
+  for (const [id, doc] of Object.entries(docs)) {
+    if (!id.startsWith("s-") || isDirty(id)) continue;
+    if (JSON.stringify(doc) !== JSON.stringify(state.sessions[id])) { state.sessions[id] = doc; changed = true; }
+  }
+  if (confirmed) setStatus("");
+  if (!state.loaded) {
+    state.loaded = true;
+    goToNextWorkout();
+    render();
+  } else if (changed) {
+    requestRender();
+  }
+}
+function requestRender() {
+  if (isEditing()) pendingRender = true;
+  else render();
+}
+document.addEventListener("focusout", () => setTimeout(() => {
+  if (pendingRender && !isEditing()) { pendingRender = false; render(); }
+}, 0));
+
+/* ---------- program navigation ---------- */
+const days = () => PROGRAM[state.settings.variant];
+const currentDay = () => days()[state.dayIndex];
+const allSessions = () => Object.values(state.sessions);
+const sessionAt = (week, day) => state.sessions[D.sessionId(state.settings.variant, week, day.name)];
+
+function goToNextWorkout() {
+  if (!state.settings) return;
+  const next = D.nextWorkout(days(), state.settings.variant, state.sessions) ?? { week: D.WEEKS, dayIndex: days().length - 1 };
+  state.week = next.week;
+  state.dayIndex = next.dayIndex;
+}
+
+// The session being viewed, without creating it: an unstarted workout is not stored.
+function viewedSession() {
+  const day = currentDay();
+  return sessionAt(state.week, day) ?? {
+    id: D.sessionId(state.settings.variant, state.week, day.name),
+    variant: state.settings.variant, week: state.week, day: day.name,
+    date: null, unit: state.settings.unit, done: false, entries: {},
+  };
+}
+function startedSession() {
+  const s = viewedSession();
+  if (!state.sessions[s.id]) state.sessions[s.id] = s;
+  if (!s.date) s.date = todayIso();
+  return s;
+}
+function entryFor(session, slotIndex, slot, movement) {
+  session.entries[slotIndex] ??= {
+    movement, reps: slot.reps,
+    sets: Array.from({ length: slot.sets }, () => ({ load: null, reps: null })),
+  };
+  return session.entries[slotIndex];
+}
+
+/* ---------- rendering ---------- */
+function render() {
+  pendingRender = false;
+  const main = document.getElementById("main");
+  const ready = !!state.settings;
+  document.getElementById("settingsBtn").hidden = !ready;
+  document.getElementById("views").hidden = !ready;
+  for (const b of document.querySelectorAll("#views button")) b.setAttribute("aria-pressed", String(b.dataset.view === state.view));
+  main.replaceChildren(!ready ? renderSetup() : state.view === "log" ? renderLog() : renderProgress());
+}
+
+function choiceGroup(name, legend, options, current, onPick) {
+  return h("fieldset", {},
+    h("legend", {}, legend),
+    h("div", { class: "choice" }, options.map(([value, label, hint]) =>
+      h("label", {},
+        h("input", { type: "radio", name, value, checked: value === current, onchange: () => onPick(value) }),
+        h("span", {}, label, hint ? h("small", {}, hint) : null)))));
+}
+
+function renderSetup() {
+  const pick = { variant: "5", unit: "kg" };
+  return h("section", { class: "setup" },
+    h("h2", {}, "Set up your log"),
+    h("p", { class: "muted" }, "Pick the version of the program you’re running. You can switch later; each version keeps its own log."),
+    choiceGroup("variant", "Training days", [
+      ["5", "5 days a week", "Upper, Lower, Push, Pull, Arms"],
+      ["4", "4 days a week", "Upper, Lower, Push, Pull"],
+    ], pick.variant, (v) => (pick.variant = v)),
+    choiceGroup("unit", "Weight unit", [["kg", "Kilograms"], ["lb", "Pounds"]], pick.unit, (v) => (pick.unit = v)),
+    h("button", { class: "primary", type: "button", onclick: () => {
+      state.settings = { ...pick };
+      queueSave("settings", 0);
+      goToNextWorkout();
+      render();
+    } }, "Start logging"));
+}
+
+function renderLog() {
+  const day = currentDay();
+  const session = viewedSession();
+  const info = D.weekInfo(state.week);
+  return h("div", {},
+    renderWeeks(),
+    h("div", { class: "days", role: "tablist", "aria-label": "Workout day" }, days().map((d, i) =>
+      h("button", {
+        type: "button", class: "day", role: "tab",
+        "aria-current": String(i === state.dayIndex), "aria-selected": String(i === state.dayIndex),
+        onclick: () => { state.dayIndex = i; render(); },
+      }, d.name, sessionAt(state.week, d)?.done ? h("span", { class: "tick", "aria-label": "done" }, "✓") : null))),
+    h("div", { class: "dayhead" },
+      h("h2", {}, `Week ${state.week} ${day.name}`, info.label ? h("span", { class: "muted" }, `, ${info.label.toLowerCase()}`) : null),
+      h("label", {}, "Date",
+        h("input", { type: "date", value: session.date ?? "", onchange: (e) => {
+          if (!e.target.value) { e.target.value = session.date ?? ""; return; }
+          const s = startedSession();
+          s.date = e.target.value;
+          queueSave(s.id);
+          render();
+        } })),
+      h("span", { class: "spacer" }),
+      session.done
+        ? h("button", { type: "button", class: "ghost", onclick: () => { goToNextWorkout(); render(); window.scrollTo(0, 0); } }, "Next workout")
+        : null,
+      h("button", {
+        type: "button", class: "primary" + (session.done ? " is-done" : ""), "aria-pressed": String(!!session.done),
+        onclick: () => {
+          const s = startedSession();
+          s.done = !s.done;
+          queueSave(s.id, 0);
+          render();
+        },
+      }, session.done ? "Done ✓" : "Mark workout done")),
+    info.label ? h("p", { class: "muted small" }, info.label === "Intro week"
+      ? "Intro week: most sets stop a rep or two short of failure. Use it to find your working weights."
+      : "Deload week: most sets stop a rep or two short of failure before block 2 ramps up.") : null,
+    renderSlots(day, session));
+}
+
+function renderWeeks() {
+  const status = (w) => {
+    const done = days().filter((d) => sessionAt(w, d)?.done).length;
+    return done === days().length ? "done" : done > 0 || days().some((d) => sessionAt(w, d)) ? "partial" : "";
+  };
+  const chip = (w) => h("button", {
+    type: "button", class: `week ${status(w)}`, "aria-current": String(w === state.week),
+    "aria-label": `Week ${w}${status(w) === "done" ? ", done" : ""}`,
+    onclick: () => { state.week = w; render(); },
+  }, w);
+  return h("div", { class: "blocks" },
+    [1, 2].map((block) => h("div", {},
+      h("div", { class: "block-label" }, block === 1 ? "Block 1" : "Block 2, with intensity techniques from week 8"),
+      h("div", { class: "weeks" }, Array.from({ length: 6 }, (_, i) => chip((block - 1) * 6 + i + 1))))));
+}
+
+function renderSlots(day, session) {
+  const out = [];
+  for (let i = 0; i < day.slots.length; i++) {
+    const slot = day.slots[i];
+    if (slot.superset) {
+      const group = [];
+      while (i < day.slots.length && day.slots[i].superset === slot.superset) group.push(i++);
+      i--;
+      out.push(h("div", { class: "superset" },
+        h("p", { class: "ss-note" }, `Superset ${slot.superset}: one set of each back to back, then rest.`),
+        group.map((j) => renderCard(day, session, j))));
+    } else {
+      out.push(renderCard(day, session, i));
+    }
+  }
+  return out;
+}
+
+function effortBadge(rir) {
+  const bars = Math.max(0, 3 - rir);
+  return h("span", { class: "effort" + (rir === 0 ? " fail" : ""), title: `Target: ${rir} rep${rir === 1 ? "" : "s"} in reserve` },
+    h("span", { class: "meter", "aria-hidden": "true" }, [0, 1, 2].map((k) => h("i", { class: k < bars ? "on" : "" }))),
+    rir === 0 ? "Failure" : `${rir} RIR`);
+}
+
+function renderCard(day, session, slotIndex) {
+  const slot = day.slots[slotIndex];
+  const card = h("article", { class: "card" });
+  const draw = () => card.replaceChildren(...cardContent(day, session, slotIndex, slot, draw).flat().filter(Boolean));
+  draw();
+  return card;
+}
+
+function cardContent(day, session, slotIndex, slot, redraw) {
+  const live = state.sessions[session.id] ?? session;
+  const entry = live.entries[slotIndex];
+  const movement = entry?.movement ?? D.defaultMovement(allSessions(), live, slotIndex, slot);
+  const prev = D.previousPerformance(allSessions(), live, movement, slot.reps);
+  const unit = live.unit;
+  const rir = slot.rir[state.week - 1];
+  const technique = D.techniqueFor(slot, state.week);
+  const target = D.parseRepTarget(slot.reps);
+
+  const prevLoad = (i) => {
+    const load = prev?.entry.sets[i]?.load;
+    return load == null ? null : D.convertLoad(load, prev.session.unit, unit);
+  };
+
+  const options = [slot.name, ...slot.subs];
+  if (!options.includes(movement)) options.push(movement);
+
+  const inputs = [];
+  const setRows = rir.map((r, i) => {
+    const set = entry?.sets[i] ?? { load: null, reps: null };
+    const field = (key, mode, placeholder) => {
+      const input = h("input", {
+        inputmode: mode, autocomplete: "off", enterkeyhint: "next",
+        "aria-label": `Set ${i + 1} ${key === "load" ? unit : "reps"}`,
+        value: fmtNum(set[key]), placeholder,
+        oninput: (e) => {
+          const raw = e.target.value.trim().replace(",", ".");
+          const n = raw === "" ? null : Number(raw);
+          const bad = n !== null && (!Number.isFinite(n) || n < 0 || (key === "reps" && !Number.isInteger(n)));
+          e.target.setAttribute("aria-invalid", String(bad));
+          if (bad) return;
+          const s = startedSession();
+          entryFor(s, slotIndex, slot, movement).sets[i][key] = n;
+          queueSave(s.id);
+        },
+      });
+      inputs.push({ key, i, input });
+      return input;
+    };
+    const prevReps = prev?.entry.sets[i]?.reps;
+    return [
+      h("span", { class: "setno" }, `Set ${i + 1}`),
+      effortBadge(r),
+      field("load", "decimal", prevLoad(i) != null ? fmtNum(prevLoad(i)) : unit),
+      field("reps", "numeric", prevReps != null ? String(prevReps) : dash(slot.reps.replace(" per leg", ""))),
+    ];
+  });
+
+  const fillLastLoads = () => {
+    const s = startedSession();
+    const e = entryFor(s, slotIndex, slot, movement);
+    for (const { key, i, input } of inputs) {
+      if (key !== "load" || input.value !== "" || prevLoad(i) == null) continue;
+      e.sets[i].load = Math.round(prevLoad(i) * 100) / 100;
+      input.value = fmtNum(e.sets[i].load);
+    }
+    queueSave(s.id);
+  };
+
+  const facts = [
+    slot.warmup !== "0" ? h("span", {}, "Warm-up ", h("b", {}, dash(slot.warmup))) : null,
+    h("span", {}, "Working sets ", h("b", {}, slot.sets)),
+    h("span", {}, slot.rest ? ["Rest ", h("b", {}, dash(slot.rest))] : "No rest: go straight to the next exercise"),
+  ];
+
+  return [
+    h("h3", {}, slot.superset ? h("span", { class: "tag" }, slot.superset) : null, movement, h("span", { class: "reps" }, `${dash(slot.reps)} reps`)),
+    h("select", {
+      class: "swap", "aria-label": "Exercise or substitution",
+      onchange: (e) => {
+        const s = startedSession();
+        entryFor(s, slotIndex, slot, e.target.value).movement = e.target.value;
+        queueSave(s.id);
+        redraw();
+      },
+    }, options.map((name, k) => h("option", { value: name, selected: name === movement },
+      k === 0 ? `${name} (as programmed)` : k <= 2 ? `Swap: ${name}` : name))),
+    h("div", { class: "facts" }, facts),
+    technique ? h("details", { class: "tech" },
+      h("summary", {}, `Last set: ${technique}`),
+      h("p", {}, TECHNIQUES[technique] ?? "")) : null,
+    h("div", { class: "sets" },
+      h("span", { class: "head" }), h("span", { class: "head" }, "Target"),
+      h("span", { class: "head" }, `Load (${unit})`), h("span", { class: "head" }, "Reps"),
+      setRows.flat()),
+    h("div", { class: "last" },
+      prev
+        ? [
+            h("span", { class: "what" }, `Last time (week ${prev.session.week}, ${fmtDate(prev.session.date)}): `,
+              h("b", {}, describeSets(prev.entry, prev.session.unit))),
+            D.shouldAddLoad(prev.entry, slot)
+              ? h("span", { class: "up" }, `Hit ${target.max}+ on every set: add load`)
+              : null,
+            prev.entry.sets.some((s) => s.load != null) ? h("button", { type: "button", class: "linkbtn", onclick: fillLastLoads }, "Use last loads") : null,
+          ]
+        : h("span", { class: "muted" }, "First time logging this. Pick a load you can take to the target effort.")),
+    h("details", { class: "notes" },
+      h("summary", {}, "Coaching notes"),
+      h("p", {}, slot.notes),
+      slot.demo?.startsWith("https://") ? h("p", {}, h("a", { href: slot.demo, target: "_blank", rel: "noopener" }, `Watch the ${slot.name} demo`)) : null),
+  ];
+}
+
+function describeSets(entry, unit) {
+  return D.loggedSets(entry).map((s) => `${s.load != null ? `${fmtNum(s.load)} ${unit}` : "–"} × ${s.reps ?? "–"}`).join(", ");
+}
+
+/* ---------- progress ---------- */
+function renderProgress() {
+  const sessions = allSessions();
+  const lifts = new Map();
+  for (const s of sessions) for (const e of Object.values(s.entries ?? {})) {
+    if (D.loggedSets(e).length) lifts.set(D.liftKey(e.movement, e.reps), { movement: e.movement, reps: e.reps });
+  }
+  if (!lifts.size) {
+    return h("div", { class: "empty" },
+      h("p", {}, "Nothing logged yet. Each lift shows up here after you record a set, with its history and a trend of your first working set."),
+      h("button", { type: "button", class: "primary", onclick: () => { state.view = "log"; render(); } }, "Go to today’s workout"));
+  }
+  const order = [];
+  for (const d of days()) for (const s of d.slots) for (const name of [s.name, ...s.subs]) order.push(D.liftKey(name, s.reps));
+  const rank = (k) => { const i = order.indexOf(k); return i === -1 ? order.length : i; };
+  const sorted = [...lifts.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]));
+
+  return h("div", {},
+    h("p", { class: "muted small" }, "Set 1 is the program’s benchmark: it’s the set you take closest to failure. The line tracks its load over time."),
+    sorted.map(([, lift]) => renderLift(sessions, lift)));
+}
+
+function renderLift(sessions, { movement, reps }) {
+  const unit = state.settings.unit;
+  const history = D.entriesForLift(sessions, movement, reps);
+  const latest = history[history.length - 1];
+  const first = latest.entry.sets.find(D.isLoggedSet);
+  const points = history
+    .map((e) => e.entry.sets[0]?.load == null ? null : D.convertLoad(e.entry.sets[0].load, e.session.unit, unit))
+    .filter((v) => v != null);
+  return h("details", { class: "lift" },
+    h("summary", {},
+      h("div", {}, h("h3", {}, movement), h("span", { class: "muted small" }, `${dash(reps)} reps, ${history.length} session${history.length === 1 ? "" : "s"}`)),
+      h("div", { class: "best" }, first ? `${first.load != null ? fmtNum(first.load) + " " + latest.session.unit : "–"} × ${first.reps ?? "–"}` : ""),
+      sparkline(points)),
+    h("div", { class: "histwrap" },
+      h("table", {},
+        h("thead", {}, h("tr", {}, h("th", {}, "Date"), h("th", {}, "Week"), h("th", {}, "Sets"))),
+        h("tbody", {}, [...history].reverse().map((e) => h("tr", {},
+          h("td", {}, fmtDate(e.session.date)),
+          h("td", {}, `${e.session.week} ${e.session.day}`),
+          h("td", {}, describeSets(e.entry, e.session.unit))))))));
+}
+
+function sparkline(values) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", "spark");
+  svg.setAttribute("viewBox", "0 0 100 36");
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("aria-hidden", "true");
+  if (values.length < 2) return null;
+  const lo = Math.min(...values), hi = Math.max(...values), span = hi - lo || 1;
+  const pts = values.map((v, i) => [(i / (values.length - 1)) * 100, 32 - ((v - lo) / span) * 28]);
+  const line = document.createElementNS(NS, "polyline");
+  line.setAttribute("points", pts.map((p) => p.join(",")).join(" "));
+  svg.append(line);
+  return svg;
+}
+
+/* ---------- settings & export ---------- */
+function renderSettings() {
+  const body = document.getElementById("settingsBody");
+  const change = (key) => (value) => {
+    state.settings = { ...state.settings, [key]: value };
+    queueSave("settings", 0);
+    if (key === "variant") goToNextWorkout();
+    render();
+  };
+  body.replaceChildren(...[
+    choiceGroup("s-variant", "Training days", [["5", "5 days a week"], ["4", "4 days a week"]], state.settings.variant, change("variant")),
+    choiceGroup("s-unit", "Weight unit for new workouts", [["kg", "Kilograms"], ["lb", "Pounds"]], state.settings.unit, change("unit")),
+    backend.kind === "db"
+      ? h("p", { class: "muted small" }, "Your log is saved to your account and only you can see it. It syncs between your phone and computer.")
+      : [
+          h("p", { class: "muted small" }, "Your log is saved on this device only. Download a backup now and then; use it to restore the log on a new phone or after clearing browser data."),
+          h("div", { class: "row" },
+            h("button", { type: "button", class: "ghost", onclick: downloadBackup }, "Download backup"),
+            h("button", { type: "button", class: "ghost", onclick: () => document.getElementById("restoreFile").click() }, "Restore backup")),
+        ],
+  ].flat());
+}
+
+function downloadBackup() {
+  const backup = D.makeBackup(state.settings, allSessions(), new Date().toISOString());
+  saveFile(`minmax-phase2-backup-${todayIso()}.json`, JSON.stringify(backup, null, 1), "application/json");
+}
+
+async function restoreBackup(file) {
+  let parsed;
+  try { parsed = D.parseBackup(await file.text()); }
+  catch (e) { setStatus(e.message, true, 6000); return; }
+  const count = Object.keys(parsed.sessions).length;
+  if (!confirm(`Replace the log on this device with the backup (${count} workout${count === 1 ? "" : "s"})? Anything logged here that isn’t in the backup will be lost.`)) return;
+  flushAll();
+  backend.replaceAll({ settings: parsed.settings, ...parsed.sessions });
+  state.settings = parsed.settings;
+  state.sessions = parsed.sessions;
+  goToNextWorkout();
+  document.getElementById("settings").close();
+  render();
+  setStatus("Backup restored.", false, 3000);
+}
+
+async function saveFile(filename, text, type) {
+  const downloads = await window.claude?.use?.("downloads");
+  if (downloads) {
+    try { await downloads.save({ filename, data: text }); }
+    catch (e) { if (e?.code !== "declined") setStatus("The file couldn’t be saved. Try again in a moment.", true, 5000); }
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = h("a", { href: url, download: filename });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+const exportCsv = () => saveFile(`minmax-phase2-log-${todayIso()}.csv`, D.sessionsToCsv(allSessions()), "text/csv");
+
+document.getElementById("views").addEventListener("click", (e) => {
+  const view = e.target.closest("button")?.dataset.view;
+  if (view) { state.view = view; render(); window.scrollTo(0, 0); }
+});
+document.getElementById("settingsBtn").addEventListener("click", () => {
+  renderSettings();
+  document.getElementById("settings").showModal();
+});
+document.getElementById("closeSettings").addEventListener("click", () => document.getElementById("settings").close());
+document.getElementById("exportBtn").addEventListener("click", exportCsv);
+document.getElementById("restoreFile").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (file) restoreBackup(file);
+});
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+
+(async function start() {
+  backend = await pickBackend();
+  document.getElementById("exportBtn").hidden = false;
+  const slow = setTimeout(() => setStatus("Can’t reach your saved log yet. It will appear when the connection comes back."), 10000);
+  backend.subscribe(
+    (docs, confirmed) => { if (confirmed) clearTimeout(slow); onDocs(docs, confirmed); },
+    (e) => { clearTimeout(slow); setStatus(e?.code === "revoked" ? "This page lost access to your saved log. Reload to reconnect." : "Lost the connection to your saved log. Reload the page to reconnect.", true); });
+})();
+</script>
+</body>
+</html>
